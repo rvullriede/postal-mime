@@ -302,7 +302,7 @@ PostalMime.parse(email, options) -> Promise<Email>
 - **options**: Optional configuration object:
     - **rfc822Attachments** (boolean, default: `false`): Treat `message/rfc822` attachments without a Content-Disposition as attachments.
     - **forceRfc822Attachments** (boolean, default: `false`): Treat _all_ `message/rfc822` parts as attachments.
-    - **headerCharset** (string, default: `"windows-1252"`): Charset of raw 8-bit header bytes that are not valid UTF-8, for legacy mail that sends its headers in a charset such as `koi8-r`, `iso-8859-2` or `shift_jis`. It takes the labels a Content-Type charset does, applies to the headers of every part and inline `message/rfc822` sub-message, and does not affect encoded-words or headers that are valid UTF-8. An unknown label is ignored. The charset a part declares for its body is not used, since headers are decoded before that is known.
+    - **headerCharset** (string, default: `"windows-1252"`): Charset of raw 8-bit header bytes that are not valid UTF-8, for legacy mail that sends its headers in a charset such as `koi8-r`, `iso-8859-2` or `shift_jis`. It applies to the headers of every part and inline `message/rfc822` sub-message, and does not affect encoded-words, RFC 2231 parameter values or headers that are valid UTF-8. It accepts the same labels as a Content-Type `charset` parameter, but only ASCII-compatible charsets. Any other value, such as an unknown label, `utf-8`, `utf-16` or `iso-2022-jp`, throws an `EINVALIDOPTION` error. The charset a part declares for its body is not used, since headers are decoded before that is known.
     - **attachmentEncoding** (string, default: `"arraybuffer"`): Determines how attachment content is decoded in the parsed email:
         - `"base64"`
         - `"utf8"`
@@ -437,15 +437,15 @@ email.attachments.forEach((att: Attachment) => {
 
 Every error the parser throws has a `code` property that identifies it. Match on `code` rather than on the message, which may change between releases. `PostalMime.parse()` reports all of them by rejecting the returned promise. `new PostalMime(options)` throws `EINVALIDOPTION` synchronously, and `parser.parse()` rejects with the rest.
 
-| Code                     | Error type  | Cause                                                                                                                                                  |
-| ------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `EINVALIDOPTION`         | `TypeError` | An option has an invalid value: a limit option that is not a non-negative integer (`maxPartCount`: a positive one), or an unknown `attachmentEncoding` |
-| `EINVALIDINPUT`          | `TypeError` | The email is not of a supported type, such as a number or a plain object, or a `ReadableStream` produced a chunk that is not an `ArrayBufferView`      |
-| `EPARSERREUSED`          | `Error`     | `parse()` was called a second time on the same `PostalMime` instance                                                                                   |
-| `EMAXNESTINGDEPTH`       | `Error`     | MIME parts are nested deeper than `maxNestingDepth`                                                                                                    |
-| `EMAXHEADERSIZE`         | `Error`     | The headers of the message are larger than `maxHeadersSize`                                                                                            |
-| `EMAXPARTCOUNT`          | `Error`     | The message has more MIME parts than `maxPartCount`                                                                                                    |
-| `EMAXFORWARDEDADDRESSES` | `Error`     | Inline `message/rfc822` sub-messages hold more addresses than `maxForwardedAddresses`                                                                  |
+| Code                     | Error type  | Cause                                                                                                                                                                                             |
+| ------------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `EINVALIDOPTION`         | `TypeError` | An option has an invalid value: a limit option that is not a non-negative integer (`maxPartCount`: a positive one), an unknown `attachmentEncoding`, or an unknown or unsupported `headerCharset` |
+| `EINVALIDINPUT`          | `TypeError` | The email is not of a supported type, such as a number or a plain object, or a `ReadableStream` produced a chunk that is not an `ArrayBufferView`                                                 |
+| `EPARSERREUSED`          | `Error`     | `parse()` was called a second time on the same `PostalMime` instance                                                                                                                              |
+| `EMAXNESTINGDEPTH`       | `Error`     | MIME parts are nested deeper than `maxNestingDepth`                                                                                                                                               |
+| `EMAXHEADERSIZE`         | `Error`     | The headers of the message are larger than `maxHeadersSize`                                                                                                                                       |
+| `EMAXPARTCOUNT`          | `Error`     | The message has more MIME parts than `maxPartCount`                                                                                                                                               |
+| `EMAXFORWARDEDADDRESSES` | `Error`     | Inline `message/rfc822` sub-messages hold more addresses than `maxForwardedAddresses`                                                                                                             |
 
 Errors without a `code` do not come from the parser itself, for example an error from the `ReadableStream` or `Blob` the email is read from, which is passed through unchanged. Malformed message content is not an error: the parser recovers from it and returns what it could read. `null`, `undefined` and an empty string parse to an empty message.
 

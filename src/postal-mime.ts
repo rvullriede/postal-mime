@@ -2,7 +2,14 @@ import MimeNode from './mime-node.js';
 import BoundaryStack from './boundary-stack.js';
 import { textToHtml, htmlToText, formatTextHeader, formatHtmlHeader } from './text-format.js';
 import addressParser from './address-parser.js';
-import { decodeWords, foldLineBreaks, getDecoder, textEncoder, blobToArrayBuffer } from './decode-strings.js';
+import {
+    decodeWords,
+    findDecoder,
+    foldLineBreaks,
+    getDecoder,
+    textEncoder,
+    blobToArrayBuffer
+} from './decode-strings.js';
 import type { Decoder } from './decode-strings.js';
 import { base64ArrayBuffer } from './base64-encoder.js';
 import { createError } from './errors.js';
@@ -54,6 +61,30 @@ function parseAttachmentEncoding(value: unknown): AttachmentEncoding {
         throw createError('EINVALIDOPTION', `Unknown attachment encoding ${encoding}`);
     }
     return encoding as AttachmentEncoding;
+}
+
+// Encodings that do not read every ASCII byte as itself, or that drop a byte order mark.
+// Under them a line that is a header to no other parser decodes into one
+const UNSAFE_HEADER_ENCODINGS: ReadonlySet<string> = new Set([
+    'utf-8',
+    'utf-16le',
+    'utf-16be',
+    'iso-2022-jp',
+    'replacement',
+    'x-user-defined'
+]);
+
+// Checked up front like attachmentEncoding: a label that silently did nothing would leave
+// the caller with the garbled headers the option is set to remove
+function parseHeaderCharset(value: unknown): Decoder {
+    if (value === undefined || value === null) {
+        return getDecoder('windows-1252');
+    }
+    const decoder = typeof value === 'string' ? findDecoder(value) : null;
+    if (!decoder || UNSAFE_HEADER_ENCODINGS.has(decoder.encoding)) {
+        throw createError('EINVALIDOPTION', `Unsupported header charset ${String(value)}`);
+    }
+    return decoder;
 }
 
 // the inline text parts a message body is assembled from, see isInlineTextNode
@@ -235,10 +266,9 @@ export default class PostalMime {
         this.forceRfc822Attachments = false;
 
         this.attachmentEncoding = parseAttachmentEncoding(this.options.attachmentEncoding);
-        // an unknown label reads as windows-1252, like an unknown charset of a body
         this.headerCharsetDecoder = parent
             ? parent.headerCharsetDecoder
-            : getDecoder(this.options.headerCharset || 'windows-1252');
+            : parseHeaderCharset(this.options.headerCharset);
 
         this.started = false;
     }

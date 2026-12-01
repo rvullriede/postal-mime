@@ -144,7 +144,8 @@ export type PostalMimeOptions = {
     forceRfc822Attachments?: boolean | undefined;
     /**
      * Charset of raw 8-bit header bytes that are not valid UTF-8, `windows-1252` by default.
-     * Encoded-words and valid UTF-8 are not affected, and an unknown label is ignored
+     * Encoded-words and valid UTF-8 are not affected. It must be an ASCII-compatible charset,
+     * any other value rejects with `EINVALIDOPTION`
      */
     headerCharset?: string | undefined;
     /** How attachment content is returned, `arraybuffer` by default */
