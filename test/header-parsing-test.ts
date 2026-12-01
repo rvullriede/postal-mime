@@ -780,3 +780,129 @@ test('a From domain with whitespace or a comment beside a dot is read whole', as
     const control = await PostalMime.parse('From: CEO <ceo@vic\x01tim.example>\r\nSubject: x\r\n\r\nx');
     assert.deepStrictEqual(control.from, { address: '', name: 'CEO' });
 });
+
+// Raw 8-bit header bytes that are not UTF-8, headerCharset
+
+const rawMail = (headerBytes: number[]) =>
+    Buffer.concat([Buffer.from('Subject: '), Buffer.from(headerBytes), Buffer.from('\r\nX-Other: a\r\n\r\nBody')]);
+
+const KOI8R_PRIVET = [0xd0, 0xd2, 0xc9, 0xd7, 0xc5, 0xd4];
+const LATIN2_POLISH = [0xb1, 0xe6, 0xea, 0xb3, 0xf1];
+const SJIS_NIHONGO = [0x93, 0xfa, 0x96, 0x7b, 0x8c, 0xea];
+const KOI8R_AS_WINDOWS_1252 = 'ÐÒÉ×ÅÔ';
+
+test('raw non-UTF-8 header bytes are read as windows-1252 by default', async () => {
+    const email = await PostalMime.parse(rawMail(KOI8R_PRIVET));
+    assert.strictEqual(email.subject, KOI8R_AS_WINDOWS_1252);
+});
+
+test('headerCharset decodes raw koi8-r header bytes', async () => {
+    const email = await PostalMime.parse(rawMail(KOI8R_PRIVET), { headerCharset: 'koi8-r' });
+    assert.strictEqual(email.subject, 'привет');
+});
+
+test('headerCharset decodes raw iso-8859-2 header bytes', async () => {
+    const email = await PostalMime.parse(rawMail(LATIN2_POLISH), { headerCharset: 'iso-8859-2' });
+    assert.strictEqual(email.subject, 'ąćęłń');
+});
+
+test('headerCharset decodes raw shift_jis header bytes', async () => {
+    const email = await PostalMime.parse(rawMail(SJIS_NIHONGO), { headerCharset: 'shift_jis' });
+    assert.strictEqual(email.subject, '日本語');
+});
+
+test('headerCharset accepts the same labels as a Content-Type charset', async () => {
+    const email = await PostalMime.parse(rawMail(KOI8R_PRIVET), { headerCharset: ' KOI8-R ' });
+    assert.strictEqual(email.subject, 'привет');
+});
+
+test('headerCharset leaves encoded-words in their own charset', async () => {
+    const mail = Buffer.concat([
+        Buffer.from('Subject: =?utf-8?B?0L/RgNC40LLQtdGC?= '),
+        Buffer.from(KOI8R_PRIVET),
+        Buffer.from('\r\n\r\nBody')
+    ]);
+    const email = await PostalMime.parse(mail, { headerCharset: 'koi8-r' });
+    assert.strictEqual(email.subject, 'привет привет');
+});
+
+test('headerCharset leaves valid UTF-8 header bytes alone', async () => {
+    const email = await PostalMime.parse(rawMail([...Buffer.from('Grüße, привет')]), { headerCharset: 'koi8-r' });
+    assert.strictEqual(email.subject, 'Grüße, привет');
+});
+
+test('headerCharset applies to the headers of every part', async () => {
+    const mail = Buffer.concat([
+        Buffer.from(
+            'Content-Type: multipart/mixed; boundary="AAA"\r\n\r\n--AAA\r\nContent-Type: application/octet-stream\r\nContent-Description: '
+        ),
+        Buffer.from(KOI8R_PRIVET),
+        Buffer.from('\r\nContent-Disposition: attachment; filename=a.bin\r\n\r\nx\r\n--AAA--\r\n')
+    ]);
+    const email = await PostalMime.parse(mail, { headerCharset: 'koi8-r' });
+    assert.strictEqual(email.attachments[0].description, 'привет');
+});
+
+test('headerCharset applies to the headers of an inline message/rfc822 part', async () => {
+    const mail = Buffer.concat([
+        Buffer.from('Content-Type: message/rfc822\r\n\r\nSubject: '),
+        Buffer.from(KOI8R_PRIVET),
+        Buffer.from('\r\n\r\nInner')
+    ]);
+    const email = await PostalMime.parse(mail, { headerCharset: 'koi8-r' });
+    assert.ok(email.text!.includes('Subject: привет'));
+});
+
+test('headerCharset keeps the header after a raw line', async () => {
+    const email = await PostalMime.parse(rawMail(KOI8R_PRIVET), { headerCharset: 'koi8-r' });
+    assert.strictEqual(email.headers.find(header => header.key === 'x-other')?.value, 'a');
+});
+
+test('headerCharset decodes a raw display name in an address header', async () => {
+    const mail = Buffer.concat([
+        Buffer.from('From: "'),
+        Buffer.from(KOI8R_PRIVET),
+        Buffer.from('" <a@b.c>\r\n\r\nBody')
+    ]);
+    const email = await PostalMime.parse(mail, { headerCharset: 'koi8-r' });
+    assert.deepStrictEqual(email.from, { address: 'a@b.c', name: 'привет' });
+});
+
+test('headerCharset decodes a raw filename parameter', async () => {
+    const mail = Buffer.concat([
+        Buffer.from('Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename="'),
+        Buffer.from(KOI8R_PRIVET),
+        Buffer.from('.txt"\r\n\r\nx')
+    ]);
+    const email = await PostalMime.parse(mail, { headerCharset: 'koi8-r' });
+    assert.strictEqual(email.attachments[0].filename, 'привет.txt');
+});
+
+test('headerCharset leaves an RFC 2231 filename in its own charset', async () => {
+    const mail =
+        "Content-Type: application/octet-stream\r\nContent-Disposition: attachment; filename*=koi8-r''%D0%D2%C9%D7%C5%D4.txt\r\n\r\nx";
+    const email = await PostalMime.parse(mail, { headerCharset: 'iso-8859-2' });
+    assert.strictEqual(email.attachments[0].filename, 'привет.txt');
+});
+
+test('headerCharset reads each line of a folded header on its own', async () => {
+    const mail = Buffer.concat([
+        Buffer.from('Subject: '),
+        Buffer.from(KOI8R_PRIVET),
+        Buffer.from('\r\n '),
+        Buffer.from('привет'),
+        Buffer.from('\r\n\r\nBody')
+    ]);
+    const email = await PostalMime.parse(mail, { headerCharset: 'koi8-r' });
+    assert.strictEqual(email.subject, 'привет привет');
+});
+
+test('headerCharset shift_jis keeps a 0x5C trail byte out of the address syntax', async () => {
+    const mail = Buffer.concat([
+        Buffer.from('From: "'),
+        Buffer.from([0x83, 0x5c]),
+        Buffer.from('" <a@b.c>\r\n\r\nBody')
+    ]);
+    const email = await PostalMime.parse(mail, { headerCharset: 'shift_jis' });
+    assert.deepStrictEqual(email.from, { address: 'a@b.c', name: 'ソ' });
+});

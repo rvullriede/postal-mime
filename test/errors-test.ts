@@ -54,6 +54,30 @@ test('Errors - an unknown attachment encoding throws from the constructor', asyn
     assert.strictEqual(email.subject, 'test');
 });
 
+test('Errors - a headerCharset that is not a usable label throws from the constructor', async () => {
+    const invalid: unknown[] = [1252, true, {}, [], ['koi8-r'], '', ' ', 'no-such-charset', 'koi8-r;'];
+    for (const headerCharset of invalid) {
+        assert.throws(() => new PostalMime({ headerCharset: headerCharset as any }), {
+            name: 'TypeError',
+            code: 'EINVALIDOPTION'
+        });
+    }
+    await rejectsWith('EINVALIDOPTION', 'TypeError', simple, { headerCharset: 1252 as any });
+    await rejectsWith('EINVALIDOPTION', 'TypeError', simple, { headerCharset: 'no-such-charset' });
+});
+
+test('Errors - a headerCharset that is not ASCII-compatible throws from the constructor', () => {
+    // each of these lets a line that is no header to any other parser decode into one
+    const unsafe = ['utf-8', 'UTF8', 'utf-16', 'utf-16le', 'utf-16be', 'iso-2022-jp', 'iso-2022-kr', 'hz-gb-2312'];
+    for (const headerCharset of [...unsafe, 'replacement', 'x-user-defined']) {
+        assert.throws(
+            () => new PostalMime({ headerCharset }),
+            { name: 'TypeError', code: 'EINVALIDOPTION' },
+            headerCharset
+        );
+    }
+});
+
 test('Errors - unsupported input types are EINVALIDINPUT TypeErrors', async () => {
     await rejectsWith('EINVALIDINPUT', 'TypeError', 42 as any);
     await rejectsWith('EINVALIDINPUT', 'TypeError', { length: 4 } as any);
