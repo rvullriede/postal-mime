@@ -408,11 +408,16 @@ export function isUtf8(bytes: Uint8Array): boolean {
  *
  * @param bytes Bytes to decode
  * @param utf8 The UTF-8 decoder to use, header lines bring one that keeps a BOM
+ * @param legacy The decoder for bytes that are not UTF-8, windows-1252 by default
  * @return Decoded text
  */
-export function decodeUtf8OrWindows1252(bytes: Uint8Array | ArrayBuffer, utf8 = utf8Decoder): string {
+export function decodeUtf8OrWindows1252(
+    bytes: Uint8Array | ArrayBuffer,
+    utf8 = utf8Decoder,
+    legacy: Decoder = getDecoder('windows-1252')
+): string {
     const view = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    return isUtf8(view) ? utf8.decode(view) : getDecoder('windows-1252').decode(view);
+    return isUtf8(view) ? utf8.decode(view) : legacy.decode(view);
 }
 
 /**

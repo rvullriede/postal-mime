@@ -302,6 +302,7 @@ PostalMime.parse(email, options) -> Promise<Email>
 - **options**: Optional configuration object:
     - **rfc822Attachments** (boolean, default: `false`): Treat `message/rfc822` attachments without a Content-Disposition as attachments.
     - **forceRfc822Attachments** (boolean, default: `false`): Treat _all_ `message/rfc822` parts as attachments.
+    - **headerCharset** (string, default: `"windows-1252"`): Charset of raw 8-bit header bytes that are not valid UTF-8, for legacy mail that sends its headers in a charset such as `koi8-r`, `iso-8859-2` or `shift_jis`. It takes the labels a Content-Type charset does, applies to the headers of every part and inline `message/rfc822` sub-message, and does not affect encoded-words or headers that are valid UTF-8. An unknown label is ignored. The charset a part declares for its body is not used, since headers are decoded before that is known.
     - **attachmentEncoding** (string, default: `"arraybuffer"`): Determines how attachment content is decoded in the parsed email:
         - `"base64"`
         - `"utf8"`

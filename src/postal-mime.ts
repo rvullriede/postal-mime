@@ -2,7 +2,8 @@ import MimeNode from './mime-node.js';
 import BoundaryStack from './boundary-stack.js';
 import { textToHtml, htmlToText, formatTextHeader, formatHtmlHeader } from './text-format.js';
 import addressParser from './address-parser.js';
-import { decodeWords, foldLineBreaks, textEncoder, blobToArrayBuffer } from './decode-strings.js';
+import { decodeWords, foldLineBreaks, getDecoder, textEncoder, blobToArrayBuffer } from './decode-strings.js';
+import type { Decoder } from './decode-strings.js';
 import { base64ArrayBuffer } from './base64-encoder.js';
 import { createError } from './errors.js';
 import { getOtp } from './otp-token.js';
@@ -184,6 +185,8 @@ export default class PostalMime {
     /** @internal */ textTypes: Set<TextType>;
     /** @internal */ attachments: Attachment[];
     /** @internal */ attachmentEncoding: AttachmentEncoding;
+    // reads the raw header bytes that are not UTF-8, see the headerCharset option
+    /** @internal */ headerCharsetDecoder: Decoder;
     // whether message/rfc822 parts are kept as attachments, decided once the tree is parsed
     /** @internal */ forceRfc822Attachments: boolean;
     /** @internal */ started: boolean;
@@ -232,6 +235,10 @@ export default class PostalMime {
         this.forceRfc822Attachments = false;
 
         this.attachmentEncoding = parseAttachmentEncoding(this.options.attachmentEncoding);
+        // an unknown label reads as windows-1252, like an unknown charset of a body
+        this.headerCharsetDecoder = parent
+            ? parent.headerCharsetDecoder
+            : getDecoder(this.options.headerCharset || 'windows-1252');
 
         this.started = false;
     }

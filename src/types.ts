@@ -142,6 +142,11 @@ export type PostalMimeOptions = {
     rfc822Attachments?: boolean | undefined;
     /** Treat every `message/rfc822` part as an attachment */
     forceRfc822Attachments?: boolean | undefined;
+    /**
+     * Charset of raw 8-bit header bytes that are not valid UTF-8, `windows-1252` by default.
+     * Encoded-words and valid UTF-8 are not affected, and an unknown label is ignored
+     */
+    headerCharset?: string | undefined;
     /** How attachment content is returned, `arraybuffer` by default */
     attachmentEncoding?: AttachmentEncoding | undefined;
     /** Maximum MIME part nesting depth, 256 by default. Exceeding it rejects the parse with `EMAXNESTINGDEPTH` */
